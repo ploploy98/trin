@@ -162,7 +162,7 @@ export function StatsView({
           </div>
         </div>
 
-        <b style={{ fontSize: 14 }}>สรุปยอดจอง vs บรรทุกจริง แยกตามบริษัท</b>
+        <b style={{ fontSize: 13 }}>สรุปยอดจอง vs บรรทุกจริง แยกตามบริษัท</b>
         <div style={{ overflowX: "auto", marginTop: 8 }}>
           <table>
             <thead>
@@ -229,7 +229,7 @@ export function StatsView({
       </div>
 
       <div className="card">
-        <b style={{ fontSize: 14 }}>รายการใบจองที่บันทึกไว้ (ดูย้อนหลัง)</b>
+        <b style={{ fontSize: 13 }}>รายการใบจองที่บันทึกไว้ (ดูย้อนหลัง)</b>
         <div className="sub" style={{ margin: "2px 0 8px" }}>
           กด &quot;เปิดดู / แก้ไข&quot; เพื่อโหลดตารางวันนั้นกลับมาดู พิมพ์
           หรือแก้ไขข้อมูลย้อนหลัง

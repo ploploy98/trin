@@ -90,6 +90,7 @@ export function BookingView({
 }: BookingViewProps) {
   const [saveLabel, setSaveLabel] = useState("บันทึกสถิติ");
   const [copyLabel, setCopyLabel] = useState("คัดลอกตาราง");
+  const [syncOpen, setSyncOpen] = useState(false);
 
   const n = running.size;
   const dayLabel = date ? `วัน${dayOfIso(date)}` : "-";
@@ -196,16 +197,40 @@ export function BookingView({
       <div className="card">
         <h2>{titleText}</h2>
         <div className="sync-bar noprint">
-          <b>บรรทุกจริง:</b>
-          <button type="button" className="sm ok-btn" onClick={onAllBookActual}>
-            ✓ บรรทุกจริงตามยอดจองทั้งหมด
+          <button
+            type="button"
+            className={`sync-toggle${syncOpen ? " open" : ""}`}
+            aria-expanded={syncOpen}
+            onClick={() => setSyncOpen((prev) => !prev)}
+          >
+            <b>บรรทุกจริง</b>
+            <span>{syncOpen ? "▲ ซ่อน" : "✎ แก้ไข ▾"}</span>
           </button>
-          <button type="button" className="sm alt" onClick={onAllManualActual}>
-            ✎ ปลดล็อกแก้เองทั้งหมด
-          </button>
-          <button type="button" className="sm alt" onClick={onClearAllActual}>
-            ✕ ล้างบรรทุกจริงทั้งหมด
-          </button>
+          {syncOpen && (
+            <>
+              <button
+                type="button"
+                className="sm ok-btn"
+                onClick={onAllBookActual}
+              >
+                ✓ บรรทุกจริงตามยอดจองทั้งหมด
+              </button>
+              <button
+                type="button"
+                className="sm alt"
+                onClick={onAllManualActual}
+              >
+                ✎ ปลดล็อกแก้เองทั้งหมด
+              </button>
+              <button
+                type="button"
+                className="sm alt"
+                onClick={onClearAllActual}
+              >
+                ✕ ล้างบรรทุกจริงทั้งหมด
+              </button>
+            </>
+          )}
         </div>
 
         <div className="grid">
@@ -232,7 +257,7 @@ export function BookingView({
               className="tt"
               style={{
                 background: "#fde4e6",
-                color: "#000",
+                color: "#1a0e01",
                 border: "1px solid #f2c2c6",
                 borderBottom: 0,
               }}

@@ -56,7 +56,7 @@ export function AppDrawer({
             type="button"
             title="ซ่อนเมนู"
             onClick={() => onToggle(false)}
-            style={{ width: 34, height: 34, fontSize: 15 }}
+            style={{ width: 28, height: 28, fontSize: 13 }}
           >
             ✕
           </button>

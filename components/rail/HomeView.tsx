@@ -91,11 +91,11 @@ export function HomeView({
           <div
             className="k-val"
             style={{
-              fontSize: 13,
+              fontSize: 12,
               display: "flex",
               flexWrap: "wrap",
               gap: 4,
-              marginTop: 6,
+              marginTop: 4,
             }}
           >
             {OPS.map((op) => (

@@ -212,7 +212,7 @@ export function NoticeView({
                 className="tt"
                 style={{
                   background: "#fde4e6",
-                  color: "#000",
+                  color: "#1a0e01",
                   border: "1px solid #f2c2c6",
                   borderBottom: 0,
                 }}

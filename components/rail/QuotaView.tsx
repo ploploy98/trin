@@ -81,7 +81,7 @@ export function QuotaView({
           }}
         >
           <div>
-            <b style={{ fontSize: 15, color: "#000" }}>
+            <b style={{ fontSize: 14, color: "#1a0e01" }}>
               สรุปการคำนวณแคร่ต่อผู้ประกอบการ
             </b>
             <div className="sub" style={{ margin: "2px 0 0" }}>
@@ -185,7 +185,7 @@ export function QuotaView({
       </div>
 
       <div className="card">
-        <b style={{ fontSize: 15, color: "#000" }}>
+        <b style={{ fontSize: 14, color: "#1a0e01" }}>
           โควตามาตรฐานรายวัน (แก้ไขได้)
         </b>
         <div className="sub" style={{ margin: "2px 0 10px" }}>
