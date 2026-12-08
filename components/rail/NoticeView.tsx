@@ -8,6 +8,7 @@ import {
   fmtThaiHeadingDate,
 } from "@/lib/rail/constants";
 import { OPS, type BookingRecord } from "@/lib/rail/types";
+import { makeDailyPdf } from "@/lib/rail/pdf";
 import { downloadBlob, formatSideRowsTsv, makeXlsx } from "@/lib/rail/xlsx";
 import { ReadOnlyScheduleTable } from "./ScheduleTable";
 
@@ -48,6 +49,21 @@ export function NoticeView({
       }),
       `สรุปแจ้งแคร่_${activeRec.date}.xlsx`
     );
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!activeRec) return;
+    const blob = await makeDailyPdf({
+      date: activeRec.date,
+      outRows: activeRec.outRows,
+      inRows: activeRec.inRows,
+      actuals: activeRec.actuals || {},
+      notes: activeRec.notes || {},
+      quota: activeRec.quota,
+      expected: activeRec.expected,
+      bookedAt: activeRec.savedAt,
+    });
+    downloadBlob(blob, `สรุปแจ้งแคร่_${activeRec.date}.pdf`);
   };
 
   const handleCopy = () => {
@@ -117,6 +133,14 @@ export function NoticeView({
               onClick={handleDownloadXlsx}
             >
               ดาวน์โหลด Excel
+            </button>
+            <button
+              className="pdf-btn"
+              type="button"
+              disabled={!hasRecords}
+              onClick={handleDownloadPdf}
+            >
+              ดาวน์โหลด PDF
             </button>
             <button
               className="alt"

@@ -18,6 +18,7 @@ import {
   type NoteMap,
   type TrainRow,
 } from "@/lib/rail/types";
+import { makeDailyPdf } from "@/lib/rail/pdf";
 import { downloadBlob, formatSideRowsTsv, makeXlsx } from "@/lib/rail/xlsx";
 import { EditableScheduleTable } from "./ScheduleTable";
 
@@ -155,6 +156,21 @@ export function BookingView({
       }),
       `ตารางจองแคร่_${date}.xlsx`
     );
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!outRows.length) return;
+    const blob = await makeDailyPdf({
+      date,
+      outRows,
+      inRows,
+      actuals,
+      notes,
+      quota,
+      expected,
+      bookedAt: savedRecord?.savedAt || new Date().toISOString(),
+    });
+    downloadBlob(blob, `ตารางจองแคร่_${date}.pdf`);
   };
 
   return (
@@ -400,6 +416,9 @@ export function BookingView({
           )}
           <button className="excel-btn" type="button" onClick={handleDownloadXlsx}>
             ดาวน์โหลด Excel
+          </button>
+          <button className="pdf-btn" type="button" onClick={handleDownloadPdf}>
+            ดาวน์โหลด PDF
           </button>
           <button className="alt" type="button" onClick={handleCopy}>
             {copyLabel}

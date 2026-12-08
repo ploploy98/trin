@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { fmtThaiDate } from "@/lib/rail/constants";
 import { OPS, type TabId } from "@/lib/rail/types";
 
@@ -8,6 +9,25 @@ interface HomeViewProps {
   savedCount: number;
   onNavigate: (tab: TabId) => void;
 }
+
+const HERO_SLIDES = [
+  {
+    src: "/images/hero-rail.jpg",
+    alt: "ลานตู้คอนเทนเนอร์รถไฟ",
+  },
+  {
+    src: "/images/hero-yard-1.jpg",
+    alt: "ขบวนรถไฟขนส่งตู้สินค้าและรางคู่ในลานตู้",
+  },
+  {
+    src: "/images/hero-yard-2.jpg",
+    alt: "มุมสูงลานตู้คอนเทนเนอร์และขบวนรถไฟ",
+  },
+  {
+    src: "/images/hero-yard-3.jpg",
+    alt: "รางรถไฟและกองตู้คอนเทนเนอร์ในสถานีขนส่งสินค้า",
+  },
+] as const;
 
 const HOME_CARDS: Array<{ tab: TabId; title: string; desc: string }> = [
   {
@@ -37,15 +57,29 @@ export function HomeView({
   savedCount,
   onNavigate,
 }: HomeViewProps) {
+  const [slideIdx, setSlideIdx] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   return (
     <div>
       <div className="hero">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          className="hero-img"
-          alt="ลานตู้คอนเทนเนอร์รถไฟ"
-          src="/images/hero-rail.jpg"
-        />
+        <div
+          className="hero-track"
+          style={{ transform: `translateX(-${slideIdx * 100}%)` }}
+        >
+          {HERO_SLIDES.map((slide) => (
+            <div key={slide.src} className="hero-slide">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="hero-img" alt={slide.alt} src={slide.src} />
+            </div>
+          ))}
+        </div>
         <div className="hero-ov" />
         <div className="hero-in">
           <div className="hero-pill">
@@ -72,6 +106,17 @@ export function HomeView({
               📋 ดูสรุปการแจ้งแคร่
             </button>
           </div>
+        </div>
+        <div className="hero-dots" aria-label="ตัวเลือกรูปแนะนำ">
+          {HERO_SLIDES.map((slide, idx) => (
+            <button
+              key={slide.src}
+              type="button"
+              aria-label={`รูปที่ ${idx + 1}`}
+              className={`hero-dot${slideIdx === idx ? " on" : ""}`}
+              onClick={() => setSlideIdx(idx)}
+            />
+          ))}
         </div>
       </div>
 
