@@ -7,6 +7,7 @@ import {
   dayOfIso,
   fmtThaiDate,
   fmtThaiHeadingDate,
+  inNo,
   outNo,
 } from "@/lib/rail/constants";
 import {
@@ -23,9 +24,11 @@ import { EditableScheduleTable } from "./ScheduleTable";
 interface BookingViewProps {
   date: string;
   onChangeDate: (date: string) => void;
-  running: Set<number>;
+  runningOut: Set<number>;
+  runningIn: Set<number>;
   onChangeTrainCount: (count: number) => void;
   onToggleTrainChip: (index: number) => void;
+  onToggleSideTrainChip: (side: "out" | "in", index: number) => void;
   firstOp: number;
   onChangeFirstOp: (op: number) => void;
   outRows: TrainRow[];
@@ -36,6 +39,8 @@ interface BookingViewProps {
   outBadSlots: Set<number>;
   inBadSlots: Set<number>;
   warnings: string[];
+  quota?: readonly number[];
+  expected?: readonly number[];
   savedRecord: BookingRecord | null;
   onChangeBookPart: (
     side: "out" | "in",
@@ -63,9 +68,11 @@ interface BookingViewProps {
 export function BookingView({
   date,
   onChangeDate,
-  running,
+  runningOut,
+  runningIn,
   onChangeTrainCount,
   onToggleTrainChip,
+  onToggleSideTrainChip,
   firstOp,
   onChangeFirstOp,
   outRows,
@@ -76,6 +83,8 @@ export function BookingView({
   outBadSlots,
   inBadSlots,
   warnings,
+  quota,
+  expected,
   savedRecord,
   onChangeBookPart,
   onChangeActual,
@@ -91,8 +100,11 @@ export function BookingView({
   const [saveLabel, setSaveLabel] = useState("บันทึกสถิติ");
   const [copyLabel, setCopyLabel] = useState("คัดลอกตาราง");
   const [syncOpen, setSyncOpen] = useState(false);
+  const [advOpen, setAdvOpen] = useState(false);
 
-  const n = running.size;
+  const nOut = runningOut.size;
+  const nIn = runningIn.size;
+  const n = nOut;
   const dayLabel = date ? `วัน${dayOfIso(date)}` : "-";
   const titleText = date
     ? `ตารางการจองแคร่ประจำวัน ${fmtThaiHeadingDate(date)}`
@@ -131,7 +143,16 @@ export function BookingView({
   const handleDownloadXlsx = () => {
     if (!outRows.length) return;
     downloadBlob(
-      makeXlsx(titleText, outRows, inRows, actuals, notes),
+      makeXlsx({
+        date,
+        outRows,
+        inRows,
+        actuals,
+        notes,
+        quota,
+        expected,
+        bookedAt: savedRecord?.savedAt || new Date().toISOString(),
+      }),
       `ตารางจองแคร่_${date}.xlsx`
     );
   };
@@ -185,12 +206,59 @@ export function BookingView({
           {Array.from({ length: MAX_TRAINS }, (_, i) => (
             <span
               key={i}
-              className={`chip${running.has(i) ? " on" : ""}`}
+              className={`chip${runningOut.has(i) ? " on" : ""}`}
               onClick={() => onToggleTrainChip(i)}
             >
               {outNo(i)}
             </span>
           ))}
+        </div>
+        <div className="adv-wrap">
+          <button
+            type="button"
+            className={`sync-toggle${advOpen ? " open" : ""}`}
+            aria-expanded={advOpen}
+            onClick={() => setAdvOpen((prev) => !prev)}
+          >
+            <b>⚙ แก้ไขขั้นสูง</b>
+            <span>{advOpen ? "▲ ซ่อน" : "▾ เปิด/ปิดทุกขบวนอิสระ"}</span>
+          </button>
+          {advOpen && (
+            <div className="adv-panel">
+              <div className="adv-row">
+                <div className="adv-lbl">
+                  ขาออก ({nOut}/{MAX_TRAINS} ขบวน)
+                </div>
+                <div className="chips">
+                  {Array.from({ length: MAX_TRAINS }, (_, i) => (
+                    <span
+                      key={i}
+                      className={`chip${runningOut.has(i) ? " on" : ""}`}
+                      onClick={() => onToggleSideTrainChip("out", i)}
+                    >
+                      {outNo(i)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="adv-row">
+                <div className="adv-lbl">
+                  ขาเข้า ({nIn}/{MAX_TRAINS} ขบวน)
+                </div>
+                <div className="chips">
+                  {Array.from({ length: MAX_TRAINS }, (_, i) => (
+                    <span
+                      key={i}
+                      className={`chip${runningIn.has(i) ? " on" : ""}`}
+                      onClick={() => onToggleSideTrainChip("in", i)}
+                    >
+                      {inNo(i)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -244,6 +312,7 @@ export function BookingView({
               actuals={actuals}
               notes={notes}
               matchBook={matchBook}
+              showSyncControls={syncOpen}
               onChangeBookPart={(rIdx, pIdx, field, val) =>
                 onChangeBookPart("out", rIdx, pIdx, field, val)
               }
@@ -270,6 +339,7 @@ export function BookingView({
               actuals={actuals}
               notes={notes}
               matchBook={matchBook}
+              showSyncControls={syncOpen}
               onChangeBookPart={(rIdx, pIdx, field, val) =>
                 onChangeBookPart("in", rIdx, pIdx, field, val)
               }
@@ -280,19 +350,23 @@ export function BookingView({
           </div>
         </div>
 
-        {date && n === 0 && (
+        {date && nOut === 0 && nIn === 0 && (
           <div className="msg warn">
             กรุณาเลือกขบวนที่เดินอย่างน้อย 1 ขบวน
           </div>
         )}
-        {date && n > 0 && warnings.length > 0 && (
+        {date && (nOut > 0 || nIn > 0) && warnings.length > 0 && (
           <div className="msg warn">
             ข้อควรตรวจสอบ: {warnings.join(" | ")}
           </div>
         )}
-        {date && n > 0 && warnings.length === 0 && (
+        {date && (nOut > 0 || nIn > 0) && warnings.length === 0 && (
           <div className="msg ok">
-            ผ่านเงื่อนไขทั้งหมด (รวม {n * WAGONS_PER_TRAIN} บทต. จาก {n} ขบวน)
+            {nOut === nIn
+              ? `ผ่านเงื่อนไขทั้งหมด (รวม ${nOut * WAGONS_PER_TRAIN} บทต. จาก ${nOut} ขบวน)`
+              : `ผ่านเงื่อนไขทั้งหมด (ขาออก ${nOut} ขบวน ${
+                  nOut * WAGONS_PER_TRAIN
+                } บทต. | ขาเข้า ${nIn} ขบวน ${nIn * WAGONS_PER_TRAIN} บทต.)`}
           </div>
         )}
 
@@ -303,7 +377,7 @@ export function BookingView({
         </datalist>
 
         <div className="row noprint" style={{ marginTop: 12, alignItems: "center" }}>
-          <button className="ok-btn" type="button" onClick={handleSaveClick}>
+          <button className="save-btn" type="button" onClick={handleSaveClick}>
             {saveLabel}
           </button>
           {savedRecord && (
@@ -324,7 +398,7 @@ export function BookingView({
               </button>
             </>
           )}
-          <button type="button" onClick={handleDownloadXlsx}>
+          <button className="excel-btn" type="button" onClick={handleDownloadXlsx}>
             ดาวน์โหลด Excel
           </button>
           <button className="alt" type="button" onClick={handleCopy}>

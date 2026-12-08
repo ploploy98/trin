@@ -14,12 +14,12 @@ interface AppDrawerProps {
   onOpenNotice: (date: string) => void;
 }
 
-const NAV_ITEMS: Array<{ id: TabId; icon: string; label: string }> = [
-  { id: "home", icon: "🏠", label: "หน้าหลัก" },
-  { id: "book", icon: "📝", label: "หน้าจองแคร่" },
-  { id: "notice", icon: "📋", label: "สรุปการแจ้งแคร่" },
-  { id: "stats", icon: "📊", label: "สถิติรายเดือน" },
-  { id: "quota", icon: "⚙️", label: "โควตามาตรฐานรายวัน" },
+const NAV_ITEMS: Array<{ id: TabId; label: string }> = [
+  { id: "home", label: "หน้าหลัก" },
+  { id: "book", label: "หน้าจองแคร่" },
+  { id: "notice", label: "สรุปการแจ้งแคร่" },
+  { id: "stats", label: "สถิติรายเดือน" },
+  { id: "quota", label: "โควตามาตรฐานรายวัน" },
 ];
 
 export function AppDrawer({
@@ -52,7 +52,7 @@ export function AppDrawer({
         <div className="drawer-hd">
           <span className="drawer-title">จองแคร่รถไฟ</span>
           <button
-            className="icon-btn"
+            className="icon-btn drawer-close"
             type="button"
             title="ซ่อนเมนู"
             onClick={() => onToggle(false)}
@@ -72,7 +72,6 @@ export function AppDrawer({
               onToggle(false);
             }}
           >
-            <span>{item.icon}</span>
             <span>{item.label}</span>
             {item.id === "stats" && (
               <span className="nav-badge">{records.length}</span>
@@ -100,7 +99,7 @@ export function AppDrawer({
                     onToggle(false);
                   }}
                 >
-                  <span>📄 {fmtThaiDate(rec.date)}</span>
+                  <span>{fmtThaiDate(rec.date)}</span>
                   <small>{cnt} ขบวน</small>
                 </button>
               );

@@ -107,7 +107,7 @@ export function StatsView({
 
           <div className="row">
             <button
-              className="alt sm"
+              className="excel-btn sm"
               type="button"
               onClick={handleExportXlsx}
             >

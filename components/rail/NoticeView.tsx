@@ -36,13 +36,16 @@ export function NoticeView({
   const handleDownloadXlsx = () => {
     if (!activeRec) return;
     downloadBlob(
-      makeXlsx(
-        titleText,
-        activeRec.outRows,
-        activeRec.inRows,
-        activeRec.actuals || {},
-        activeRec.notes || {}
-      ),
+      makeXlsx({
+        date: activeRec.date,
+        outRows: activeRec.outRows,
+        inRows: activeRec.inRows,
+        actuals: activeRec.actuals || {},
+        notes: activeRec.notes || {},
+        quota: activeRec.quota,
+        expected: activeRec.expected,
+        bookedAt: activeRec.savedAt,
+      }),
       `สรุปแจ้งแคร่_${activeRec.date}.xlsx`
     );
   };
@@ -108,6 +111,7 @@ export function NoticeView({
           </div>
           <div className="row">
             <button
+              className="excel-btn"
               type="button"
               disabled={!hasRecords}
               onClick={handleDownloadXlsx}

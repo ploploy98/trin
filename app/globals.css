@@ -355,6 +355,27 @@ button.ok-btn {
   border: 1px solid #a61b26;
 }
 
+button.save-btn {
+  background: #d9f0dc;
+  color: var(--ink);
+  border: 1px solid #9bd4a4;
+  font-weight: bold;
+}
+
+button.save-btn:hover:not(:disabled) {
+  background: #c5e8ca;
+}
+
+button.excel-btn {
+  background: #14532d;
+  color: #fff;
+  border: 1px solid #0f3f22;
+}
+
+button.excel-btn:hover:not(:disabled) {
+  background: #166534;
+}
+
 button.sm {
   padding: 2px 8px;
   font-size: 13px;
@@ -415,8 +436,9 @@ button.danger {
   bottom: 0;
   width: 260px;
   max-width: 85vw;
-  background: #fff6f6;
-  border-right: 1px solid var(--line);
+  background: var(--acc);
+  color: #fff;
+  border-right: 1px solid #a61b26;
   z-index: 50;
   padding: 12px 10px;
   display: flex;
@@ -425,7 +447,7 @@ button.danger {
   transform: translateX(-100%);
   transition: transform 0.2s ease;
   overflow-y: auto;
-  box-shadow: 6px 0 24px rgba(100, 20, 30, 0.12);
+  box-shadow: 6px 0 24px rgba(100, 20, 30, 0.18);
 }
 
 .drawer.open {
@@ -442,7 +464,17 @@ button.danger {
 .drawer-title {
   font-weight: bold;
   font-size: 17px;
-  color: var(--ink);
+  color: #fff;
+}
+
+.drawer-close {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.drawer-close:hover {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .nav-item {
@@ -452,7 +484,7 @@ button.danger {
   width: 100%;
   text-align: left;
   background: transparent;
-  color: var(--ink);
+  color: #fff;
   border: 0;
   border-radius: 999px;
   padding: 6px 12px;
@@ -461,19 +493,19 @@ button.danger {
 }
 
 .nav-item:hover {
-  background: #fdecee;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .nav-item.on {
-  background: #fbd9dd;
-  color: var(--ink);
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
   font-weight: bold;
 }
 
 .nav-badge {
   margin-left: auto;
-  background: #f7c4ca;
-  color: var(--ink);
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
   border-radius: 999px;
   padding: 0 7px;
   font-size: 13px;
@@ -482,13 +514,13 @@ button.danger {
 
 .nav-sep {
   height: 1px;
-  background: var(--line);
+  background: rgba(255, 255, 255, 0.25);
   margin: 8px 6px;
 }
 
 .nav-sec {
   font-size: 13px;
-  color: var(--mut);
+  color: rgba(255, 255, 255, 0.9);
   padding: 2px 10px 5px;
   font-weight: bold;
 }
@@ -501,7 +533,7 @@ button.danger {
   width: 100%;
   text-align: left;
   background: transparent;
-  color: var(--ink);
+  color: #fff;
   border: 0;
   border-radius: 8px;
   padding: 5px 10px;
@@ -510,17 +542,17 @@ button.danger {
 }
 
 .nav-rec:hover {
-  background: #fdecee;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .nav-rec.cur {
-  background: #fde4e6;
+  background: rgba(255, 255, 255, 0.24);
   font-weight: bold;
-  color: var(--ink);
+  color: #fff;
 }
 
 .nav-rec small {
-  color: var(--mut);
+  color: rgba(255, 255, 255, 0.88);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -784,6 +816,27 @@ button.danger {
 .sync-toggle.open {
   background: #fdecee;
   border-color: var(--line);
+}
+
+.adv-wrap {
+  margin-top: 8px;
+}
+
+.adv-panel {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: #fff8f8;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adv-lbl {
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--ink);
 }
 
 .sync-btn {

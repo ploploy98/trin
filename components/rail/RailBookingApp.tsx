@@ -43,28 +43,28 @@ import { StatsView } from "./StatsView";
 interface ScheduleSnapshot {
   outRows: TrainRow[];
   inRows: TrainRow[];
-  expected: number[];
+  expectedOut: number[];
+  expectedIn: number[];
   baseWarns: string[];
 }
 
-function buildScheduleSnapshot(
+function buildSideSchedule(
   date: string,
   runningSet: Set<number>,
   firstOp: number,
   quotaMap: QuotaMap,
-  manualAlloc: Record<string, QuotaTuple>
-): ScheduleSnapshot {
-  if (!date || runningSet.size === 0) {
+  manualAlloc: Record<string, QuotaTuple>,
+  offset: number
+): { rows: TrainRow[]; expected: number[] } {
+  const n = runningSet.size;
+  if (!date || n === 0) {
     return {
-      outRows: [],
-      inRows: [],
+      rows: toSideRows([], runningSet, offset),
       expected: [],
-      baseWarns: [],
     };
   }
   const day = dayOfIso(date);
   const q = quotaMap[day];
-  const n = runningSet.size;
   const key = `${date}_${n}`;
   const override = manualAlloc[key];
   const baseAlloc = alloc(q, n);
@@ -73,15 +73,57 @@ function buildScheduleSnapshot(
       ? override.slice()
       : baseAlloc.res;
   const { seq } = build(expected, n, firstOp);
+  return {
+    rows: toSideRows(seq, runningSet, offset),
+    expected,
+  };
+}
+
+function buildScheduleSnapshot(
+  date: string,
+  runningOut: Set<number>,
+  runningIn: Set<number>,
+  firstOp: number,
+  quotaMap: QuotaMap,
+  manualAlloc: Record<string, QuotaTuple>
+): ScheduleSnapshot {
+  if (!date || (runningOut.size === 0 && runningIn.size === 0)) {
+    return {
+      outRows: [],
+      inRows: [],
+      expectedOut: [],
+      expectedIn: [],
+      baseWarns: [],
+    };
+  }
+  const day = dayOfIso(date);
+  const q = quotaMap[day];
+  const outSide = buildSideSchedule(
+    date,
+    runningOut,
+    firstOp,
+    quotaMap,
+    manualAlloc,
+    0
+  );
+  const inSide = buildSideSchedule(
+    date,
+    runningIn,
+    firstOp,
+    quotaMap,
+    manualAlloc,
+    1
+  );
   const baseWarns =
     sum(q) !== DAILY_QUOTA_TOTAL
       ? ["โควตารวมของวันนี้ไม่เท่ากับ 525 บทต. ยอดที่ได้อาจไม่พอดี"]
       : [];
 
   return {
-    outRows: toSideRows(seq, runningSet, 0),
-    inRows: toSideRows(seq, runningSet, 1),
-    expected,
+    outRows: outSide.rows,
+    inRows: inSide.rows,
+    expectedOut: outSide.expected,
+    expectedIn: inSide.expected,
     baseWarns,
   };
 }
@@ -113,7 +155,10 @@ export function RailBookingApp() {
 
   const [date, setDate] = useState(DEFAULT_DATE);
   const [firstOp, setFirstOp] = useState(0);
-  const [running, setRunning] = useState<Set<number>>(
+  const [runningOut, setRunningOut] = useState<Set<number>>(
+    () => new Set(makeDefaultRunning(DEFAULT_TRAIN_COUNT))
+  );
+  const [runningIn, setRunningIn] = useState<Set<number>>(
     () => new Set(makeDefaultRunning(DEFAULT_TRAIN_COUNT))
   );
   const [quotaMap, setQuotaMap] = useState<QuotaMap>(() => cloneDefaultQuota());
@@ -121,15 +166,17 @@ export function RailBookingApp() {
     {}
   );
 
-  const [schedule, setSchedule] = useState<ScheduleSnapshot>(() =>
-    buildScheduleSnapshot(
+  const [schedule, setSchedule] = useState<ScheduleSnapshot>(() => {
+    const def = new Set(makeDefaultRunning(DEFAULT_TRAIN_COUNT));
+    return buildScheduleSnapshot(
       DEFAULT_DATE,
-      new Set(makeDefaultRunning(DEFAULT_TRAIN_COUNT)),
+      def,
+      def,
       0,
       cloneDefaultQuota(),
       {}
-    )
-  );
+    );
+  });
 
   const [actuals, setActuals] = useState<ActualMap>({});
   const [notes, setNotes] = useState<NoteMap>({});
@@ -152,7 +199,8 @@ export function RailBookingApp() {
   const applyRecompute = useCallback(
     (
       nextDate: string,
-      nextRunning: Set<number>,
+      nextOut: Set<number>,
+      nextIn: Set<number>,
       nextFirst: number,
       nextQuota: QuotaMap,
       nextManualAlloc: Record<string, QuotaTuple>,
@@ -160,7 +208,8 @@ export function RailBookingApp() {
     ) => {
       const snap = buildScheduleSnapshot(
         nextDate,
-        nextRunning,
+        nextOut,
+        nextIn,
         nextFirst,
         nextQuota,
         nextManualAlloc
@@ -181,7 +230,8 @@ export function RailBookingApp() {
     setDate(nextDate);
     applyRecompute(
       nextDate,
-      running,
+      runningOut,
+      runningIn,
       firstOp,
       quotaMap,
       manualAlloc,
@@ -190,11 +240,15 @@ export function RailBookingApp() {
   };
 
   const handleTrainCountChange = (count: number) => {
-    const nextRunning = new Set(makeDefaultRunning(count));
-    setRunning(nextRunning);
+    const next = makeDefaultRunning(count);
+    const nextOut = new Set(next);
+    const nextIn = new Set(next);
+    setRunningOut(nextOut);
+    setRunningIn(nextIn);
     applyRecompute(
       date,
-      nextRunning,
+      nextOut,
+      nextIn,
       firstOp,
       quotaMap,
       manualAlloc,
@@ -203,13 +257,41 @@ export function RailBookingApp() {
   };
 
   const handleToggleTrainChip = (idx: number) => {
-    const nextRunning = new Set(running);
-    if (nextRunning.has(idx)) nextRunning.delete(idx);
-    else nextRunning.add(idx);
-    setRunning(nextRunning);
+    const turnOn = !runningOut.has(idx);
+    const nextOut = new Set(runningOut);
+    const nextIn = new Set(runningIn);
+    if (turnOn) {
+      nextOut.add(idx);
+      nextIn.add(idx);
+    } else {
+      nextOut.delete(idx);
+      nextIn.delete(idx);
+    }
+    setRunningOut(nextOut);
+    setRunningIn(nextIn);
     applyRecompute(
       date,
-      nextRunning,
+      nextOut,
+      nextIn,
+      firstOp,
+      quotaMap,
+      manualAlloc,
+      matchBook
+    );
+  };
+
+  const handleToggleSideTrainChip = (side: "out" | "in", idx: number) => {
+    const nextOut = new Set(runningOut);
+    const nextIn = new Set(runningIn);
+    const target = side === "out" ? nextOut : nextIn;
+    if (target.has(idx)) target.delete(idx);
+    else target.add(idx);
+    setRunningOut(nextOut);
+    setRunningIn(nextIn);
+    applyRecompute(
+      date,
+      nextOut,
+      nextIn,
       firstOp,
       quotaMap,
       manualAlloc,
@@ -221,7 +303,8 @@ export function RailBookingApp() {
     setFirstOp(nextFirst);
     applyRecompute(
       date,
-      running,
+      runningOut,
+      runningIn,
       nextFirst,
       quotaMap,
       manualAlloc,
@@ -236,7 +319,8 @@ export function RailBookingApp() {
     setQuotaMap(nextQuota);
     applyRecompute(
       date,
-      running,
+      runningOut,
+      runningIn,
       firstOp,
       nextQuota,
       manualAlloc,
@@ -244,24 +328,40 @@ export function RailBookingApp() {
     );
   };
 
-  const allocKey = `${date}_${running.size}`;
+  const allocKey = `${date}_${runningOut.size}`;
   const currentManualOverride = useMemo(() => {
     const ov = manualAlloc[allocKey];
-    if (!ov || sum(ov) !== running.size * WAGONS_PER_TRAIN) return null;
+    if (!ov || sum(ov) !== runningOut.size * WAGONS_PER_TRAIN) return null;
     return ov;
-  }, [manualAlloc, allocKey, running.size]);
+  }, [manualAlloc, allocKey, runningOut.size]);
 
   const handleSaveManualAlloc = (vals: QuotaTuple) => {
     const nextManual = { ...manualAlloc, [allocKey]: vals };
     setManualAlloc(nextManual);
-    applyRecompute(date, running, firstOp, quotaMap, nextManual, matchBook);
+    applyRecompute(
+      date,
+      runningOut,
+      runningIn,
+      firstOp,
+      quotaMap,
+      nextManual,
+      matchBook
+    );
   };
 
   const handleResetManualAlloc = () => {
     const nextManual = { ...manualAlloc };
     delete nextManual[allocKey];
     setManualAlloc(nextManual);
-    applyRecompute(date, running, firstOp, quotaMap, nextManual, matchBook);
+    applyRecompute(
+      date,
+      runningOut,
+      runningIn,
+      firstOp,
+      quotaMap,
+      nextManual,
+      matchBook
+    );
   };
 
   const handleChangeBookPart = (
@@ -352,7 +452,7 @@ export function RailBookingApp() {
   };
 
   const validation = useMemo(() => {
-    if (running.size === 0) {
+    if (runningOut.size === 0 && runningIn.size === 0) {
       return {
         outBadSlots: new Set<number>(),
         inBadSlots: new Set<number>(),
@@ -363,13 +463,13 @@ export function RailBookingApp() {
       "ขาออก",
       schedule.outRows,
       firstOp,
-      schedule.expected
+      schedule.expectedOut
     );
     const inRes = validateSide(
       "ขาเข้า",
       schedule.inRows,
       firstOp,
-      schedule.expected
+      schedule.expectedIn
     );
     return {
       outBadSlots: outRes.badSlots,
@@ -381,10 +481,12 @@ export function RailBookingApp() {
       ],
     };
   }, [
-    running.size,
+    runningOut.size,
+    runningIn.size,
     schedule.outRows,
     schedule.inRows,
-    schedule.expected,
+    schedule.expectedOut,
+    schedule.expectedIn,
     schedule.baseWarns,
     firstOp,
   ]);
@@ -424,9 +526,11 @@ export function RailBookingApp() {
       date,
       savedAt: new Date().toISOString(),
       first: firstOp,
-      running: [...running].sort((a, b) => a - b),
+      running: [...runningOut].sort((a, b) => a - b),
+      runningIn: [...runningIn].sort((a, b) => a - b),
       quota: [...quotaMap[day]],
-      expected: schedule.expected.slice(),
+      expected: schedule.expectedOut.slice(),
+      expectedIn: schedule.expectedIn.slice(),
       outRows: JSON.parse(JSON.stringify(schedule.outRows)) as TrainRow[],
       inRows: JSON.parse(JSON.stringify(schedule.inRows)) as TrainRow[],
       actuals: actSnap,
@@ -446,7 +550,13 @@ export function RailBookingApp() {
     const day = dayOfIso(rec.date);
     setDate(rec.date);
     setFirstOp(rec.first ?? 0);
-    setRunning(new Set(rec.running || []));
+    setRunningOut(new Set(rec.running || []));
+    const loadedIn =
+      rec.runningIn ||
+      (rec.inRows
+        ? rec.inRows.filter((r) => !r.off).map((r) => r.no)
+        : rec.running || []);
+    setRunningIn(new Set(loadedIn));
     setActuals({ ...(rec.actuals || {}) });
     setNotes({ ...(rec.notes || {}) });
     const nextMatch: MatchBookMap = {};
@@ -461,7 +571,8 @@ export function RailBookingApp() {
     setSchedule({
       outRows: JSON.parse(JSON.stringify(rec.outRows || [])) as TrainRow[],
       inRows: JSON.parse(JSON.stringify(rec.inRows || [])) as TrainRow[],
-      expected: (rec.expected || []).slice(),
+      expectedOut: (rec.expected || []).slice(),
+      expectedIn: (rec.expectedIn || rec.expected || []).slice(),
       baseWarns,
     });
     setActiveTab("book");
@@ -512,9 +623,11 @@ export function RailBookingApp() {
           <BookingView
             date={date}
             onChangeDate={handleDateChange}
-            running={running}
+            runningOut={runningOut}
+            runningIn={runningIn}
             onChangeTrainCount={handleTrainCountChange}
             onToggleTrainChip={handleToggleTrainChip}
+            onToggleSideTrainChip={handleToggleSideTrainChip}
             firstOp={firstOp}
             onChangeFirstOp={handleFirstOpChange}
             outRows={schedule.outRows}
@@ -525,6 +638,8 @@ export function RailBookingApp() {
             outBadSlots={validation.outBadSlots}
             inBadSlots={validation.inBadSlots}
             warnings={validation.warnings}
+            quota={date ? quotaMap[dayOfIso(date)] : undefined}
+            expected={schedule.expectedOut}
             savedRecord={date ? store[date] || null : null}
             onChangeBookPart={handleChangeBookPart}
             onChangeActual={handleChangeActual}
@@ -563,7 +678,7 @@ export function RailBookingApp() {
         {activeTab === "quota" && (
           <QuotaView
             date={date}
-            trainCount={running.size}
+            trainCount={runningOut.size}
             quotaMap={quotaMap}
             onChangeQuota={handleQuotaChange}
             manualOverride={currentManualOverride}

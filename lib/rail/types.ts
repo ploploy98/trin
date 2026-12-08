@@ -46,8 +46,10 @@ export interface BookingRecord {
   savedAt: string;
   first: number;
   running: number[];
+  runningIn?: number[];
   quota: number[];
   expected: number[];
+  expectedIn?: number[];
   outRows: TrainRow[];
   inRows: TrainRow[];
   actuals: ActualMap;

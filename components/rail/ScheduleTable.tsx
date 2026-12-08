@@ -48,6 +48,7 @@ interface EditableScheduleTableProps {
   actuals: ActualMap;
   notes: NoteMap;
   matchBook: MatchBookMap;
+  showSyncControls?: boolean;
   onChangeBookPart: (
     rowIndex: number,
     partIndex: number,
@@ -70,6 +71,7 @@ export function EditableScheduleTable({
   actuals,
   notes,
   matchBook,
+  showSyncControls = false,
   onChangeBookPart,
   onChangeActual,
   onChangeNote,
@@ -126,14 +128,16 @@ export function EditableScheduleTable({
                     {k === 0 && (
                       <td rowSpan={3}>
                         <div>{r.trainNo}</div>
-                        <button
-                          type="button"
-                          className={`sync-btn noprint${synced ? " on" : ""}`}
-                          title="สลับโหมดบรรทุกจริง: ตามยอดจอง / กรอกแก้ไขเอง"
-                          onClick={() => onToggleMatchBook(r)}
-                        >
-                          {synced ? "✓ ตามจอง" : "✎ แก้เอง"}
-                        </button>
+                        {showSyncControls && (
+                          <button
+                            type="button"
+                            className={`sync-btn noprint${synced ? " on" : ""}`}
+                            title="สลับโหมดบรรทุกจริง: ตามยอดจอง / กรอกแก้ไขเอง"
+                            onClick={() => onToggleMatchBook(r)}
+                          >
+                            {synced ? "✓ ตามจอง" : "✎ แก้เอง"}
+                          </button>
+                        )}
                       </td>
                     )}
                     <td className={`bk in-cell${hasErr ? " bk-err" : ""}`}>

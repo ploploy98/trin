@@ -43,6 +43,7 @@ export const QUOTA_DAY_ORDER: DayName[] = [
 ];
 
 export const outNo = (i: number): number => 4431 + 2 * i;
+export const inNo = (i: number): number => 4432 + 2 * i;
 
 export const actKey = (trainNo: number, k: number): string => `${trainNo}_${k}`;
 

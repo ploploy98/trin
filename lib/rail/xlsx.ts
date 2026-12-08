@@ -1,5 +1,5 @@
-import { sum } from "./allocation";
-import { actKey, dayOfIso, fmtThaiDate } from "./constants";
+import { calcSideSummary, sum } from "./allocation";
+import { MONTHS, actKey, dayOfIso, fmtThaiDate } from "./constants";
 import {
   OPS,
   type ActualMap,
@@ -116,31 +116,49 @@ const escXml = (s: string): string =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] || c)
   );
 
-export function makeXlsx(
-  title: string,
-  outR: TrainRow[],
-  inR: TrainRow[],
-  actMap: ActualMap = {},
-  noteMap: NoteMap = {}
-): Blob {
+function colName(c: number): string {
+  return String.fromCharCode(65 + c);
+}
+
+function fmtThaiFromIsoOrDate(val?: string): string {
+  if (!val) return "";
+  const isoPart = val.slice(0, 10);
+  const [y, m, d] = isoPart.split("-").map(Number);
+  if (!y || !m || !d || !MONTHS[m - 1]) return "";
+  return `${d} ${MONTHS[m - 1]} ${y + 543}`;
+}
+
+export interface DailyXlsxOptions {
+  date: string;
+  outRows: TrainRow[];
+  inRows: TrainRow[];
+  actuals?: ActualMap;
+  notes?: NoteMap;
+  quota?: readonly number[];
+  expected?: readonly number[];
+  bookedAt?: string;
+}
+
+export function makeXlsx({
+  date,
+  outRows,
+  inRows,
+  actuals = {},
+  notes = {},
+  quota,
+  expected,
+  bookedAt,
+}: DailyXlsxOptions): Blob {
   const getA = (no: number, k: number) =>
-    actMap[actKey(no, k)] || { comp: "", qty: "" };
-  const getN = (no: number) => noteMap[no] || "";
-  const L = "ABCDEFGHIJKLM";
+    actuals[actKey(no, k)] || { comp: "", qty: "" };
+  const getN = (no: number) => notes[no] || "";
+
   const grid: Record<number, Record<number, string>> = {};
-  const merges = [
-    "A1:M1",
-    "A2:F2",
-    "H2:M2",
-    "A3:A4",
-    "B3:C3",
-    "D3:E3",
-    "F3:F4",
-    "H3:H4",
-    "I3:J3",
-    "K3:L3",
-    "M3:M4",
+  const merges: string[] = [
+    "M1:R1",
+    "A2:R2",
   ];
+
   const put = (r: number, c: number, xml: string) => {
     (grid[r] = grid[r] || {})[c] = xml;
   };
@@ -148,155 +166,471 @@ export function makeXlsx(
     put(
       r,
       c,
-      `<c r="${L[c]}${r}" s="${s}" t="inlineStr"><is><t>${escXml(
+      `<c r="${colName(c)}${r}" s="${s}" t="inlineStr"><is><t>${escXml(
         t
       )}</t></is></c>`
     );
   const N = (r: number, c: number, s: number, v: number) =>
-    put(r, c, `<c r="${L[c]}${r}" s="${s}"><v>${v}</v></c>`);
+    put(r, c, `<c r="${colName(c)}${r}" s="${s}"><v>${v}</v></c>`);
+  const F = (r: number, c: number, s: number, formula: string, v: number) =>
+    put(
+      r,
+      c,
+      `<c r="${colName(c)}${r}" s="${s}"><f>${escXml(
+        formula
+      )}</f><v>${v}</v></c>`
+    );
   const E = (r: number, c: number, s: number) =>
-    put(r, c, `<c r="${L[c]}${r}" s="${s}"/>`);
+    put(r, c, `<c r="${colName(c)}${r}" s="${s}"/>`);
 
-  S(1, 0, 1, title);
-  for (let c = 1; c <= 12; c++) E(1, c, 1);
-  S(2, 0, 9, "ขาออก");
-  S(2, 7, 10, "ขาเข้า");
-  for (const c of [1, 2, 3, 4, 5]) E(2, c, 9);
-  for (const c of [8, 9, 10, 11, 12]) E(2, c, 10);
-  [0, 7].forEach((o) => {
-    S(3, o, 2, "ขบวนที่");
-    E(4, o, 2);
-    S(3, o + 1, 12, "จอง");
-    E(3, o + 2, 12);
-    S(4, o + 1, 12, "บริษัท");
-    S(4, o + 2, 12, "บทต.");
-    S(3, o + 3, 13, "บรรทุกจริง");
-    E(3, o + 4, 13);
-    S(4, o + 3, 13, "บริษัท");
-    S(4, o + 4, 13, "บทต.");
-    S(3, o + 5, 2, "หมายเหตุ");
-    E(4, o + 5, 2);
+  // Row 1: Booked date top right
+  const bookedText = fmtThaiFromIsoOrDate(bookedAt);
+  if (bookedText) {
+    S(1, 12, 2, `ทำการจองเมื่อวันที่ ${bookedText}`);
+  } else {
+    E(1, 12, 2);
+  }
+  for (let c = 13; c <= 17; c++) E(1, c, 2);
+
+  // Row 2: Two-tone title (black + red)
+  let dateTitleSuffix = "";
+  if (date) {
+    const [y, mo, d] = date.split("-").map(Number);
+    if (y && mo && d && MONTHS[mo - 1]) {
+      dateTitleSuffix = `${dayOfIso(date)}ที่ ${d} ${MONTHS[mo - 1]} ${
+        y + 543
+      }`;
+    }
+  }
+  put(
+    2,
+    0,
+    `<c r="A2" s="1" t="inlineStr"><is><r><rPr><b/><sz val="18"/><color rgb="FF1A0E01"/><rFont val="TH Sarabun PSK"/></rPr><t>บันทึกการจองแคร่ประจำวัน</t></r>${
+      dateTitleSuffix
+        ? `<r><rPr><b/><sz val="18"/><color rgb="FFC81E2B"/><rFont val="TH Sarabun PSK"/></rPr><t>${escXml(
+            dateTitleSuffix
+          )}</t></r>`
+        : ""
+    }</is></c>`
+  );
+  for (let c = 1; c <= 17; c++) E(2, c, 1);
+
+  // Rows 3-4: Table headers for Left (0..8) and Right (9..17)
+  [0, 9].forEach((o) => {
+    S(3, o, 3, "ขบวน");
+    E(4, o, 3);
+    merges.push(`${colName(o)}3:${colName(o)}4`);
+
+    S(3, o + 1, 3, "เวลา");
+    E(4, o + 1, 3);
+    merges.push(`${colName(o + 1)}3:${colName(o + 1)}4`);
+
+    S(3, o + 2, 3, "บริษัท/โควตา");
+    E(3, o + 3, 3);
+    merges.push(`${colName(o + 2)}3:${colName(o + 3)}3`);
+    S(4, o + 2, 3, "บริษัท");
+    S(4, o + 3, 3, "บทต.");
+
+    S(3, o + 4, 4, "จอง");
+    E(3, o + 5, 4);
+    merges.push(`${colName(o + 4)}3:${colName(o + 5)}3`);
+    S(4, o + 4, 4, "บริษัท");
+    S(4, o + 5, 4, "บทต.");
+
+    S(3, o + 6, 5, "บรรทุกจริง");
+    E(3, o + 7, 5);
+    merges.push(`${colName(o + 6)}3:${colName(o + 7)}3`);
+    S(4, o + 6, 5, "บริษัท");
+    S(4, o + 7, 5, "บทต.");
+
+    S(3, o + 8, 3, o === 0 ? "ท่า\nขนลง" : "ท่า\nขนขึ้น");
+    E(4, o + 8, 3);
+    merges.push(`${colName(o + 8)}3:${colName(o + 8)}4`);
   });
 
-  for (let i = 0; i < outR.length; i++) {
+  // Style helper for 3-row block position k (0=top, 1=mid, 2=bot)
+  // Base styles:
+  // White normal: top=6, mid=7, bot=8
+  // Green bold blue (booked): top=9, mid=10, bot=11
+  // Pink normal (actual): top=12, mid=13, bot=14
+  // Off green centerContinuous: mid=15, top=9, bot=11
+  // Off pink centerContinuous: mid=16, top=12, bot=14
+  const rowCount = Math.max(outRows.length, inRows.length);
+  for (let i = 0; i < rowCount; i++) {
     const r0 = 5 + 3 * i;
     (
       [
-        [0, outR[i]],
-        [7, inR[i]],
+        [0, outRows[i]],
+        [9, inRows[i]],
       ] as const
     ).forEach(([o, row]) => {
+      if (!row) return;
       const no = row.trainNo;
-      N(r0, o, 11, no);
-      E(r0 + 1, o, 11);
-      E(r0 + 2, o, 11);
-      merges.push(`${L[o]}${r0}:${L[o]}${r0 + 2}`);
+
+      // Train No (merged 3 rows)
+      N(r0, o, 6, no);
+      E(r0 + 1, o, 7);
+      E(r0 + 2, o, 8);
+      merges.push(`${colName(o)}${r0}:${colName(o)}${r0 + 2}`);
+
+      // Time (merged 3 rows, left blank because app has no time data)
+      E(r0, o + 1, 6);
+      E(r0 + 1, o + 1, 7);
+      E(r0 + 2, o + 1, 8);
+      merges.push(`${colName(o + 1)}${r0}:${colName(o + 1)}${r0 + 2}`);
+
+      // Quota ref columns (left blank because app has no per-train baseline quota schedule)
+      for (let k = 0; k < 3; k++) {
+        E(r0 + k, o + 2, 6 + k);
+        E(r0 + k, o + 3, 6 + k);
+      }
+
       if (row.off) {
-        S(r0, o + 1, 4, "งดเดิน");
-        for (let k = 0; k < 3; k++) {
-          for (const c of [1, 2, 3, 4]) {
-            if (k || c > 1) E(r0 + k, o + c, 4);
-          }
-        }
-        merges.push(`${L[o + 1]}${r0}:${L[o + 4]}${r0 + 2}`);
+        // Row k=0 & k=2 empty with green/pink fills
+        E(r0, o + 4, 9);
+        E(r0, o + 5, 9);
+        E(r0, o + 6, 12);
+        E(r0, o + 7, 12);
+
+        // Middle row k=1: "งดเดิน" centered across E..H / N..Q keeping green & pink fills
+        S(r0 + 1, o + 4, 15, "งดเดิน");
+        E(r0 + 1, o + 5, 15);
+        E(r0 + 1, o + 6, 16);
+        E(r0 + 1, o + 7, 16);
+
+        E(r0 + 2, o + 4, 11);
+        E(r0 + 2, o + 5, 11);
+        E(r0 + 2, o + 6, 14);
+        E(r0 + 2, o + 7, 14);
       } else {
         for (let k = 0; k < 3; k++) {
           const p = row.parts?.[k];
           if (p && p.op !== null) {
-            S(r0 + k, o + 1, 5 + p.op, OPS[p.op]);
-            if (p.qty !== null && !Number.isNaN(p.qty)) {
-              N(r0 + k, o + 2, 5 + p.op, p.qty);
-            } else {
-              E(r0 + k, o + 2, 5 + p.op);
-            }
+            S(r0 + k, o + 4, 9 + k, OPS[p.op]);
           } else {
-            E(r0 + k, o + 1, 14);
-            if (p && p.qty !== null && !Number.isNaN(p.qty)) {
-              N(r0 + k, o + 2, 14, p.qty);
-            } else {
-              E(r0 + k, o + 2, 14);
-            }
+            E(r0 + k, o + 4, 9 + k);
           }
+          if (p && p.qty !== null && !Number.isNaN(p.qty)) {
+            N(r0 + k, o + 5, 9 + k, p.qty);
+          } else {
+            E(r0 + k, o + 5, 9 + k);
+          }
+
           const ac = getA(no, k);
-          if (ac.comp.trim() !== "") S(r0 + k, o + 3, 15, ac.comp);
-          else E(r0 + k, o + 3, 15);
+          if (ac.comp.trim() !== "") {
+            S(r0 + k, o + 6, 12 + k, ac.comp);
+          } else {
+            E(r0 + k, o + 6, 12 + k);
+          }
           if (ac.qty.trim() !== "") {
             const v = Number(ac.qty);
-            if (!Number.isNaN(v)) N(r0 + k, o + 4, 15, v);
-            else S(r0 + k, o + 4, 15, ac.qty);
+            if (!Number.isNaN(v)) N(r0 + k, o + 7, 12 + k, v);
+            else S(r0 + k, o + 7, 12 + k, ac.qty);
           } else {
-            E(r0 + k, o + 4, 15);
+            E(r0 + k, o + 7, 12 + k);
           }
         }
       }
+
+      // Port/Note column (merged 3 rows, left blank when no note)
       const nt = getN(no);
-      if (nt.trim() !== "") S(r0, o + 5, 3, nt);
-      else E(r0, o + 5, 3);
-      E(r0 + 1, o + 5, 3);
-      E(r0 + 2, o + 5, 3);
-      merges.push(`${L[o + 5]}${r0}:${L[o + 5]}${r0 + 2}`);
+      if (nt.trim() !== "") S(r0, o + 8, 6, nt);
+      else E(r0, o + 8, 6);
+      E(r0 + 1, o + 8, 7);
+      E(r0 + 2, o + 8, 8);
+      merges.push(`${colName(o + 8)}${r0}:${colName(o + 8)}${r0 + 2}`);
     });
   }
+
+  // Bottom Summary Rows (starting right after train blocks)
+  const lastTrainRow = 4 + 3 * rowCount;
+  const rTot = lastTrainRow + 1;
+  const rLF = lastTrainRow + 2;
+  const r65 = lastTrainRow + 3;
+  const rSumStart = lastTrainRow + 4;
+
+  const so = calcSideSummary(outRows, actuals);
+  const si = calcSideSummary(inRows, actuals);
+  const hasQuota = Array.isArray(quota) && quota.length === 4;
+  const quotaTot = hasQuota ? sum(quota) : 0;
+  const quota65Tot = hasQuota ? Math.round(quotaTot * 0.65) : 0;
+
+  // Row rTot: รวมโควตา | 525 | จอง | 350 | บ.จริง | 0
+  // Row rLF: Load Factor | 66.7 | 0.0 | 0.0
+  (
+    [
+      [0, so],
+      [9, si],
+    ] as const
+  ).forEach(([o, sSide]) => {
+    S(rTot, o, 17, "รวมโควตา");
+    E(rTot, o + 1, 17);
+    E(rTot, o + 2, 17);
+    merges.push(`${colName(o)}${rTot}:${colName(o + 2)}${rTot}`);
+
+    if (hasQuota) N(rTot, o + 3, 17, quotaTot);
+    else E(rTot, o + 3, 17);
+
+    S(rTot, o + 4, 18, "จอง");
+    F(
+      rTot,
+      o + 5,
+      18,
+      `SUM(${colName(o + 5)}5:${colName(o + 5)}${lastTrainRow})`,
+      sSide.bookTot
+    );
+
+    S(rTot, o + 6, 19, "บ.จริง");
+    F(
+      rTot,
+      o + 7,
+      19,
+      `SUM(${colName(o + 7)}5:${colName(o + 7)}${lastTrainRow})`,
+      sSide.actTot
+    );
+    E(rTot, o + 8, 17);
+
+    // Load Factor row
+    S(rLF, o, 17, "Load Factor");
+    for (let k = 1; k <= 4; k++) E(rLF, o + k, 17);
+    merges.push(`${colName(o)}${rLF}:${colName(o + 4)}${rLF}`);
+
+    if (hasQuota && quotaTot > 0) {
+      N(
+        rLF,
+        o + 5,
+        20,
+        Number(((sSide.bookTot / quotaTot) * 100).toFixed(1))
+      );
+    } else {
+      N(rLF, o + 5, 20, 0);
+    }
+    N(
+      rLF,
+      o + 6,
+      21,
+      sSide.bookTot > 0
+        ? Number(((sSide.actTot / sSide.bookTot) * 100).toFixed(1))
+        : 0
+    );
+    N(
+      rLF,
+      o + 7,
+      21,
+      hasQuota && quotaTot > 0
+        ? Number(((sSide.actTot / quotaTot) * 100).toFixed(1))
+        : 0
+    );
+    E(rLF, o + 8, 17);
+  });
+
+  // Row r65: 65% | - | 341 | | โควตา | จอง | ขึ้นจริง | ลด/เพิ่ม ...
+  S(r65, 0, 22, "65%");
+  E(r65, 1, 22);
+  E(r65, 2, 22);
+  merges.push(`A${r65}:C${r65}`);
+  S(r65, 3, 22, "-");
+  if (hasQuota) N(r65, 4, 22, quota65Tot);
+  else E(r65, 4, 22);
+  E(r65, 5, 22);
+  S(r65, 6, 22, "โควตา");
+  S(r65, 7, 22, "จอง");
+  S(r65, 8, 22, "ขึ้นจริง");
+
+  S(r65, 9, 22, "ลด/เพิ่ม");
+  S(r65, 10, 22, "65%");
+  E(r65, 11, 22);
+  merges.push(`K${r65}:L${r65}`);
+  S(r65, 12, 22, "-");
+  if (hasQuota) N(r65, 13, 22, quota65Tot);
+  else E(r65, 13, 22);
+  E(r65, 14, 22);
+  S(r65, 15, 22, "โควตา");
+  S(r65, 16, 22, "จอง");
+  S(r65, 17, 22, "ขึ้นจริง");
+
+  // Bottom-left summary block (borderless, matching official form)
+  S(rSumStart, 1, 23, "โควตา");
+  S(rSumStart + 1, 1, 23, "ออก");
+  OPS.forEach((op, idx) => {
+    const r = rSumStart + idx;
+    S(r, 2, 24, op);
+    if (hasQuota) {
+      N(r, 3, 23, quota[idx]);
+      N(r, 4, 23, Math.round(quota[idx] * 0.65));
+      if (quotaTot > 0) {
+        N(r, 5, 25, Number(((quota[idx] / quotaTot) * 100).toFixed(1)));
+      }
+    }
+    if (expected && expected.length === 4) {
+      N(r, 6, 26, expected[idx]);
+    }
+    N(r, 7, 26, so.book[idx]);
+    if (so.actTot > 0) {
+      N(r, 8, 23, so.act[idx]);
+    }
+  });
+
+  const rSumTot = rSumStart + 4;
+  S(rSumTot, 2, 23, "รวม");
+  if (hasQuota) {
+    N(rSumTot, 3, 23, quotaTot);
+    N(rSumTot, 4, 23, quota65Tot);
+    if (quotaTot > 0) N(rSumTot, 5, 25, 100);
+  }
+  if (expected && expected.length === 4) {
+    N(rSumTot, 6, 26, sum(expected));
+  }
+  N(rSumTot, 7, 26, so.bookTot);
+  if (so.actTot > 0) {
+    N(rSumTot, 8, 23, so.actTot);
+  }
+  S(rSumTot, 9, 24, "บทต.");
+
+  const rowHeights: Record<number, number> = {
+    1: 18,
+    2: 26,
+    3: 18,
+    4: 18,
+  };
 
   const sd = Object.keys(grid)
     .map(Number)
     .sort((a, b) => a - b)
-    .map(
-      (r) =>
-        `<row r="${r}">` +
+    .map((r) => {
+      const ht = rowHeights[r]
+        ? ` ht="${rowHeights[r]}" customHeight="1"`
+        : r >= 5 && r <= lastTrainRow
+        ? ' ht="15" customHeight="1"'
+        : "";
+      return (
+        `<row r="${r}"${ht}>` +
         Object.keys(grid[r])
           .map(Number)
           .sort((a, b) => a - b)
           .map((c) => grid[r][c])
           .join("") +
         "</row>"
-    )
+      );
+    })
     .join("");
-  const W = [9, 10, 8, 10, 8, 20, 3, 9, 10, 8, 10, 8, 20];
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><cols>${W.map(
+
+  const W = [
+    6.2, 6.5, 6.8, 5.5, 7.2, 5.5, 7.2, 5.5, 7.5, 6.2, 6.5, 6.8, 5.5, 7.2, 5.5,
+    7.2, 5.5, 7.5,
+  ];
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><cols>${W.map(
     (w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`
   ).join("")}</cols><sheetData>${sd}</sheetData><mergeCells count="${
     merges.length
-  }">${merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells></worksheet>`;
+  }">${merges
+    .map((m) => `<mergeCell ref="${m}"/>`)
+    .join("")}</mergeCells><pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/></worksheet>`;
+
   const fill = (c: string) =>
     `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`;
-  const xf = (f: number, fi: number, b: number) =>
-    `<xf numFmtId="0" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>`;
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="6"><font><sz val="13"/><name val="TH Sarabun PSK"/></font><font><b/><sz val="16"/><color rgb="FF000000"/><name val="TH Sarabun PSK"/></font><font><b/><sz val="13"/><name val="TH Sarabun PSK"/></font><font><b/><sz val="13"/><color rgb="FFC81E2B"/><name val="TH Sarabun PSK"/></font><font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="TH Sarabun PSK"/></font><font><b/><sz val="13"/><color rgb="FF000000"/><name val="TH Sarabun PSK"/></font></fonts><fills count="14"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${[
-    "FDE2E4",
-    "FADADD",
-    "D6E6F5",
-    "FFE0B8",
-    "D9F0DC",
-    "F9DCE4",
-    "C81E2B",
-    "FDE4E6",
+
+  // Borders:
+  // 0: none
+  // 1: all thin (#333333)
+  // 2: train top (left, right, top)
+  // 3: train mid (left, right)
+  // 4: train bot (left, right, bottom)
+  const bThin = ' style="thin"><color rgb="FF333333"/></';
+  const bordersXml = `<borders count="5"><border><left/><right/><top/><bottom/><diagonal/></border><border><left${bThin}left><right${bThin}right><top${bThin}top><bottom${bThin}bottom><diagonal/></border><border><left${bThin}left><right${bThin}right><top${bThin}top><bottom/><diagonal/></border><border><left${bThin}left><right${bThin}right><top/><bottom/><diagonal/></border><border><left${bThin}left><right${bThin}right><top/><bottom${bThin}bottom><diagonal/></border></borders>`;
+
+  // Fonts:
+  // 0: regular 13 #1A0E01
+  // 1: bold 18 #1A0E01 (title)
+  // 2: regular 12 #1A0E01 (meta)
+  // 3: bold 13 #1A0E01 (headers)
+  // 4: bold 13 #1F4E79 (booked blue)
+  // 5: bold 16 #C81E2B (งดเดิน red)
+  // 6: bold 13 #C81E2B (summary red)
+  // 7: regular 13 #1F4E79 (bottom summary blue)
+  const fontsXml = `<fonts count="8"><font><sz val="13"/><color rgb="FF1A0E01"/><name val="TH Sarabun PSK"/></font><font><b/><sz val="18"/><color rgb="FF1A0E01"/><name val="TH Sarabun PSK"/></font><font><sz val="12"/><color rgb="FF1A0E01"/><name val="TH Sarabun PSK"/></font><font><b/><sz val="13"/><color rgb="FF1A0E01"/><name val="TH Sarabun PSK"/></font><font><b/><sz val="13"/><color rgb="FF1F4E79"/><name val="TH Sarabun PSK"/></font><font><b/><sz val="16"/><color rgb="FFC81E2B"/><name val="TH Sarabun PSK"/></font><font><b/><sz val="13"/><color rgb="FFC81E2B"/><name val="TH Sarabun PSK"/></font><font><sz val="13"/><color rgb="FF1F4E79"/><name val="TH Sarabun PSK"/></font></fonts>`;
+
+  // Fills: 0=none, 1=gray125, 2=E2EFDA (green book), 3=FCE4E6 (pink actual), 4=F7F7F7 (light header gray)
+  const fillsXml = `<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${[
+    "E2EFDA",
+    "FCE4E6",
     "F7F7F7",
-    "FFE4E6",
-    "FFFFFF",
-    "FFF5F6",
   ]
     .map(fill)
-    .join("")}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFE6C2C6"/></left><right style="thin"><color rgb="FFE6C2C6"/></right><top style="thin"><color rgb="FFE6C2C6"/></top><bottom style="thin"><color rgb="FFE6C2C6"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="16">${[
+    .join("")}</fills>`;
+
+  const xf = (
+    f: number,
+    fi: number,
+    b: number,
+    h = "center",
+    v = "center",
+    wrap = false,
+    numFmtId = 0
+  ) =>
+    `<xf numFmtId="${numFmtId}" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${
+      numFmtId ? ' applyNumberFormat="1"' : ""
+    }><alignment horizontal="${h}" vertical="${v}"${
+      wrap ? ' wrapText="1"' : ""
+    }/></xf>`;
+
+  // cellXfs:
+  // 0: default
+  // 1: title center
+  // 2: meta right
+  // 3: header white/gray (font 3, fill 4, border 1, wrap)
+  // 4: header green (font 3, fill 2, border 1, wrap)
+  // 5: header pink (font 3, fill 3, border 1, wrap)
+  // 6,7,8: train white top/mid/bot (font 0, fill 0, border 2/3/4, wrap)
+  // 9,10,11: train green booked top/mid/bot (font 4, fill 2, border 2/3/4)
+  // 12,13,14: train pink actual top/mid/bot (font 0, fill 3, border 2/3/4)
+  // 15: off green centerContinuous (font 5, fill 2, border 3)
+  // 16: off pink centerContinuous (font 5, fill 3, border 3)
+  // 17: summary red white-fill (font 6, fill 0, border 1)
+  // 18: summary red green-fill (font 6, fill 2, border 1)
+  // 19: summary red pink-fill (font 6, fill 3, border 1)
+  // 20: load factor green 0.0 (font 6, fill 2, border 1, fmt 2="0.0"->numFmtId=2 is "0.00", wait: numFmtId="2" is 0.00! Let's add custom numFmtId=164 for "0.0"!)
+  // 21: load factor pink 0.0 (font 6, fill 3, border 1, numFmtId 164)
+  // 22: row r65 header (font 3, fill 0, border 1)
+  // 23: bottom summary regular (font 0, fill 0, border 0)
+  // 24: bottom summary left-aligned regular (font 0, fill 0, border 0, left)
+  // 25: bottom summary 0.0 (font 0, fill 0, border 0, numFmtId 164)
+  // 26: bottom summary blue (font 7, fill 0, border 0)
+  const cellXfs = [
     xf(0, 0, 0),
     xf(1, 0, 0),
-    xf(5, 2, 1),
-    xf(0, 0, 1),
-    xf(3, 3, 1),
-    xf(0, 4, 1),
-    xf(0, 5, 1),
-    xf(0, 6, 1),
-    xf(0, 7, 1),
-    xf(4, 8, 0),
-    xf(5, 9, 0),
-    xf(2, 0, 1),
-    xf(5, 10, 1),
-    xf(5, 11, 1),
-    xf(0, 12, 1),
-    xf(0, 13, 1),
-  ].join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
-  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    xf(2, 0, 0, "right"),
+    xf(3, 4, 1, "center", "center", true),
+    xf(3, 2, 1, "center", "center", true),
+    xf(3, 3, 1, "center", "center", true),
+    xf(0, 0, 2, "center", "center", true),
+    xf(0, 0, 3, "center", "center", true),
+    xf(0, 0, 4, "center", "center", true),
+    xf(4, 2, 2),
+    xf(4, 2, 3),
+    xf(4, 2, 4),
+    xf(0, 3, 2),
+    xf(0, 3, 3),
+    xf(0, 3, 4),
+    xf(5, 2, 3, "centerContinuous"),
+    xf(5, 3, 3, "centerContinuous"),
+    xf(6, 0, 1),
+    xf(6, 2, 1),
+    xf(6, 3, 1),
+    xf(6, 2, 1, "center", "center", false, 164),
+    xf(6, 3, 1, "center", "center", false, 164),
+    xf(3, 0, 1),
+    xf(0, 0, 0),
+    xf(0, 0, 0, "left"),
+    xf(0, 0, 0, "center", "center", false, 164),
+    xf(7, 0, 0),
+  ];
 
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>${fontsXml}${fillsXml}${bordersXml}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${
+    cellXfs.length
+  }">${cellXfs.join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   return zipStore([
     [
       "[Content_Types].xml",

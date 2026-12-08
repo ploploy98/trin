@@ -97,7 +97,7 @@ export function QuotaView({
             {editing && trainCount > 0 && (
               <>
                 <button
-                  className="ok-btn sm"
+                  className="save-btn sm"
                   type="button"
                   disabled={isBadDraft}
                   onClick={handleSave}
